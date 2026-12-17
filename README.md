@@ -22,7 +22,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Retrieval metrics: hit@k, hit rate@k, recall@k (library functions) | Done |
 | Labeled question set loader (JSONL) with validation | Done |
 | citerag client for `/search` and `/ask` | Done |
-| Retrieval evaluation run with per-question results | Planned |
+| Retrieval evaluation run with per-question results | Done |
 | `ragbench` command-line interface | Planned |
 | Citation checks: precision/recall against expected sources, uncited answers | Planned |
 | Refusal checks for unanswerable questions | Planned |
@@ -94,6 +94,7 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | `load_questions(path)` | Read and validate a JSONL question set into a list of `Question` |
 | `load_settings(env=os.environ, dotenv=".env")` | Read `RAGBENCH_*` settings into a `Settings` dataclass |
 | `CiteragClient(base_url, api_key="", collection="", timeout=60.0)` | citerag client: `.search(query, k)` returns ranked source filenames, `.ask(question, k)` returns the raw `/ask` JSON; non-2xx raises `CiteragError` |
+| `run_retrieval(questions, search, k)` | Run each answerable question through `search(query, k)`; returns per-question `results` (`id`, `retrieved`, `hit`, `recall`, `seconds`, or `error`) and a `summary` (`hit_rate@k`, `recall@k`, `questions`, `skipped`, `errors`) |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
 | `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
