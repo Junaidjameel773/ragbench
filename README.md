@@ -64,7 +64,7 @@ cp .env.example .env   # used by the CLI once it ships
 
 ## Configuration
 
-Settings are read from environment variables (or `.env`). They are consumed by the runner and CLI, which are planned for v0.1.
+Settings are read from environment variables, falling back to a `.env` file in the working directory (simple `KEY=VALUE` lines; the real environment wins, empty values mean unset). `load_settings()` returns them as a frozen `Settings` dataclass; `RAGBENCH_K` must be an integer >= 1 and a trailing slash on `RAGBENCH_TARGET_URL` is dropped.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -92,6 +92,7 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | Function | Description |
 |----------|-------------|
 | `load_questions(path)` | Read and validate a JSONL question set into a list of `Question` |
+| `load_settings(env=os.environ, dotenv=".env")` | Read `RAGBENCH_*` settings into a `Settings` dataclass |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
 | `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
