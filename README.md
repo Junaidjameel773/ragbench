@@ -24,6 +24,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | citerag client for `/search` and `/ask` | Done |
 | Retrieval evaluation run with per-question results | Done |
 | `ragbench retrieval` command-line interface | Done |
+| Sample labeled question set for citerag ([`examples/citerag`](examples/citerag)) | Done |
 | Citation checks: precision/recall against expected sources, uncited answers | Planned |
 | Refusal checks for unanswerable questions | Planned |
 | Answer faithfulness scoring with an LLM judge | Planned |
@@ -86,6 +87,8 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 {"id": "q1", "question": "When should disc brake pads be replaced?", "expected_sources": ["bike-care.pdf"], "answerable": true}
 {"id": "q2", "question": "What is the capital of Mars?", "expected_sources": [], "answerable": false}
 ```
+
+[`examples/citerag/questions.jsonl`](examples/citerag/questions.jsonl) is a ready-made set for citerag's sample documents; [`examples/citerag/README.md`](examples/citerag/README.md) shows how to ingest them and run it.
 
 ### Python API
 
