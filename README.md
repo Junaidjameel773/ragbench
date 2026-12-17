@@ -20,7 +20,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Feature | Status |
 |---------|--------|
 | Retrieval metrics: hit@k, hit rate@k, recall@k (library functions) | Done |
-| Labeled question set loader (JSONL) with validation | Planned |
+| Labeled question set loader (JSONL) with validation | Done |
 | citerag client for `/search` and `/ask` | Planned |
 | Retrieval evaluation run with per-question results | Planned |
 | `ragbench` command-line interface | Planned |
@@ -78,9 +78,9 @@ Settings are read from environment variables (or `.env`). They are consumed by t
 
 ## Usage
 
-### Question set format (planned)
+### Question set format
 
-One JSON object per line:
+One JSON object per line. `reference_answer` is optional and blank lines are skipped. Answerable questions need at least one expected source; unanswerable ones need an empty list. `load_questions` raises `ValueError` naming the line for invalid JSON, missing or mistyped fields, and duplicate ids.
 
 ```json
 {"id": "q1", "question": "When should disc brake pads be replaced?", "expected_sources": ["bike-care.pdf"], "answerable": true}
@@ -91,6 +91,7 @@ One JSON object per line:
 
 | Function | Description |
 |----------|-------------|
+| `load_questions(path)` | Read and validate a JSONL question set into a list of `Question` |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
 | `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
