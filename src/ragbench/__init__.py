@@ -1,5 +1,6 @@
 """ragbench: a small RAG evaluation harness."""
 
+from ragbench.citations import check_citations
 from ragbench.client import CiteragClient, CiteragError
 from ragbench.metrics import hit_at_k, hit_rate_at_k, recall_at_k
 from ragbench.questions import Question, load_questions
@@ -11,6 +12,7 @@ __all__ = [
     "CiteragError",
     "Question",
     "Settings",
+    "check_citations",
     "hit_at_k",
     "hit_rate_at_k",
     "load_questions",
