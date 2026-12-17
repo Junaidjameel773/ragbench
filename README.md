@@ -1,0 +1,132 @@
+<div align="center">
+
+# ragbench
+
+**Measure whether your RAG system finds the right sources and cites them honestly.**
+
+[![CI](https://github.com/Junaidjameel773/ragbench/actions/workflows/ci.yml/badge.svg)](https://github.com/Junaidjameel773/ragbench/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-3670A0?logo=python&logoColor=ffdd54)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Status](https://img.shields.io/badge/status-active%20development-orange)
+
+</div>
+
+ragbench is a small evaluation harness for retrieval-augmented generation. You give it a labeled question set (each question with the sources that answer it), point it at a running RAG service, and it reports retrieval hit rate and recall@k, whether answers are faithful to their cited passages, whether citations point at the right sources, and whether unanswerable questions are refused. Results land in a Markdown or HTML report you can commit or attach to a PR.
+
+The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST /search`, `POST /ask`).
+
+## Features
+
+| Feature | Status |
+|---------|--------|
+| Retrieval metrics: hit@k, hit rate@k, recall@k (library functions) | Done |
+| Labeled question set loader (JSONL) with validation | Planned |
+| citerag client for `/search` and `/ask` | Planned |
+| Retrieval evaluation run with per-question results | Planned |
+| `ragbench` command-line interface | Planned |
+| Citation checks: precision/recall against expected sources, uncited answers | Planned |
+| Refusal checks for unanswerable questions | Planned |
+| Answer faithfulness scoring with an LLM judge | Planned |
+| Markdown report | Planned |
+| Self-contained HTML report | Planned |
+| `--fail-under` thresholds for CI gating | Planned |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Q[questions.jsonl] --> L[Loader]
+    L --> R[Runner]
+    R -->|POST /search| T[(RAG service<br/>citerag)]
+    R -->|POST /ask| T
+    T --> R
+    R --> M[Retrieval metrics<br/>hit rate, recall@k]
+    R --> C[Citation and refusal checks]
+    R --> J[Faithfulness judge<br/>OpenAI-compatible LLM]
+    M --> S[Results JSONL]
+    C --> S
+    J --> S
+    S --> MD[Markdown report]
+    S --> HT[HTML report]
+```
+
+## Quick start
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/Junaidjameel773/ragbench.git
+cd ragbench
+uv sync
+uv run pytest
+cp .env.example .env   # used by the CLI once it ships
+```
+
+## Configuration
+
+Settings are read from environment variables (or `.env`). They are consumed by the runner and CLI, which are planned for v0.1.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RAGBENCH_TARGET_URL` | `http://localhost:8000` | Base URL of the RAG service under test |
+| `RAGBENCH_API_KEY` | | Bearer token sent to the target, if it requires auth |
+| `RAGBENCH_COLLECTION` | `eval` | citerag collection to query |
+| `RAGBENCH_K` | `5` | Number of retrieved results to evaluate |
+| `RAGBENCH_JUDGE_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint for the faithfulness judge |
+| `RAGBENCH_JUDGE_MODEL` | `gpt-4o-mini` | Judge model name |
+| `RAGBENCH_JUDGE_API_KEY` | | Judge API key; faithfulness scoring is skipped when empty |
+
+## Usage
+
+### Question set format (planned)
+
+One JSON object per line:
+
+```json
+{"id": "q1", "question": "When should disc brake pads be replaced?", "expected_sources": ["bike-care.pdf"], "answerable": true}
+{"id": "q2", "question": "What is the capital of Mars?", "expected_sources": [], "answerable": false}
+```
+
+### Python API
+
+| Function | Description |
+|----------|-------------|
+| `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
+| `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
+| `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
+
+```python
+from ragbench import hit_rate_at_k, recall_at_k
+
+retrieved = ["bike-care.pdf", "faq.md", "bike-care.pdf"]
+recall_at_k(retrieved, {"bike-care.pdf", "tires.md"}, k=3)  # 0.5
+hit_rate_at_k([(retrieved, {"faq.md"}), (retrieved, {"x.md"})], k=2)  # 0.5
+```
+
+### CLI (planned)
+
+```bash
+uv run ragbench retrieval --questions questions.jsonl --k 5
+uv run ragbench answers --questions questions.jsonl --judge
+uv run ragbench report results.jsonl --format html -o report.html
+```
+
+## Development
+
+```bash
+uv sync                      # install dependencies
+uv run pytest                # run tests
+uv run ruff check .          # lint
+uv run ruff format .         # format
+uv run ruff format --check . # verify formatting (CI)
+```
+
+## Roadmap
+
+- **v0.1 Core retrieval eval:** question set loader, settings, citerag client, retrieval runner, CLI, sample question set
+- **v0.2 Answers and citations:** citation checks, refusal checks, LLM faithfulness judge, answer runner, end-to-end test
+- **v0.3 Reports and ship:** Markdown and HTML reports, `--fail-under` thresholds, docs, release
+
+## License
+
+[MIT](LICENSE)
