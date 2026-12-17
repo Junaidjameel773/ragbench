@@ -23,7 +23,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Labeled question set loader (JSONL) with validation | Done |
 | citerag client for `/search` and `/ask` | Done |
 | Retrieval evaluation run with per-question results | Done |
-| `ragbench` command-line interface | Planned |
+| `ragbench retrieval` command-line interface | Done |
 | Citation checks: precision/recall against expected sources, uncited answers | Planned |
 | Refusal checks for unanswerable questions | Planned |
 | Answer faithfulness scoring with an LLM judge | Planned |
@@ -59,7 +59,7 @@ git clone https://github.com/Junaidjameel773/ragbench.git
 cd ragbench
 uv sync
 uv run pytest
-cp .env.example .env   # used by the CLI once it ships
+cp .env.example .env   # point RAGBENCH_TARGET_URL at your RAG service
 ```
 
 ## Configuration
@@ -107,10 +107,35 @@ recall_at_k(retrieved, {"bike-care.pdf", "tires.md"}, k=3)  # 0.5
 hit_rate_at_k([(retrieved, {"faq.md"}), (retrieved, {"x.md"})], k=2)  # 0.5
 ```
 
-### CLI (planned)
+### CLI
 
 ```bash
-uv run ragbench retrieval --questions questions.jsonl --k 5
+uv run ragbench retrieval --questions questions.jsonl --k 5 --out results.jsonl
+```
+
+`ragbench retrieval` loads the question set, queries the target's `/search` for each answerable question (target URL, API key and collection come from the settings above) and prints a summary:
+
+```text
+k             5
+questions     12
+skipped       2
+errors        0
+hit_rate@5    0.900
+recall@5      0.850
+```
+
+| Option | Description |
+|--------|-------------|
+| `--questions FILE` | Labeled question set (JSONL), required |
+| `--k N` | Number of results to evaluate; overrides `RAGBENCH_K` |
+| `--out FILE` | Write per-question results, one JSON object per line |
+| `--version` | Print the ragbench version |
+
+Exit code is 0 after a run (failed searches are counted under `errors`), 2 for a missing or invalid question file or bad settings, with a one-line error on stderr.
+
+Planned:
+
+```bash
 uv run ragbench answers --questions questions.jsonl --judge
 uv run ragbench report results.jsonl --format html -o report.html
 ```
