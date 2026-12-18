@@ -1,5 +1,6 @@
 """ragbench: a small RAG evaluation harness."""
 
+from ragbench.answers import run_answers
 from ragbench.citations import check_citations
 from ragbench.client import CiteragClient, CiteragError
 from ragbench.judge import Judge
@@ -23,6 +24,7 @@ __all__ = [
     "load_settings",
     "recall_at_k",
     "refusal_rates",
+    "run_answers",
     "run_retrieval",
 ]
 __version__ = "0.1.0"

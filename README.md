@@ -28,6 +28,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Citation checks: precision/recall against expected sources, uncited answers (library function) | Done |
 | Refusal checks for unanswerable questions (library functions) | Done |
 | Answer faithfulness scoring with an LLM judge (library class) | Done |
+| `ragbench answers` run: refusals, citations and optional faithfulness per question | Done |
 | Markdown report | Planned |
 | Self-contained HTML report | Planned |
 | `--fail-under` thresholds for CI gating | Planned |
@@ -98,6 +99,7 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | `load_settings(env=os.environ, dotenv=".env")` | Read `RAGBENCH_*` settings into a `Settings` dataclass |
 | `CiteragClient(base_url, api_key="", collection="", timeout=60.0)` | citerag client: `.search(query, k)` returns ranked source filenames, `.ask(question, k)` returns the raw `/ask` JSON; non-2xx raises `CiteragError` |
 | `run_retrieval(questions, search, k)` | Run each answerable question through `search(query, k)`; returns per-question `results` (`id`, `retrieved`, `hit`, `recall`, `seconds`, or `error`) and a `summary` (`hit_rate@k`, `recall@k`, `questions`, `skipped`, `errors`) |
+| `run_answers(questions, ask, k, judge=None)` | Run every question through `ask(question, k)` (an `/ask` response) and check refusal, citations and, if `judge(question, response)` is given (e.g. `Judge(...).score`), faithfulness; returns per-question `results` and a `summary` (see [answer results](#answer-results)) |
 | `check_citations(response, question)` | Score an `/ask` response: `citation_precision` (share of distinct cited files that are expected), `citation_recall` (share of expected sources cited), `uncited` (not refused, cites nothing), `dangling_markers` (`[n]` markers with no citation `n`). Precision and recall are `None` for refused answers or when undefined (no citations, no expected sources) |
 | `check_refusal(response, question)` | `refused` from an `/ask` response and `refusal_correct` (refused if and only if the question is not answerable) |
 | `Judge(base_url, model, api_key="", timeout=60.0)` | Faithfulness judge on an OpenAI-compatible `/chat/completions` endpoint: `.score(question, response)` sends the question, the answer and the cited passage texts and returns `{"score", "reason", "raw"}`. `score` is in [0, 1], or `None` for refused answers, a missing API key, a failed request, or a reply that is not `{"score": float, "reason": str}` (the reply text is then in `raw`); it never raises |
@@ -140,10 +142,46 @@ recall@5      0.850
 
 Exit code is 0 after a run (failed searches are counted under `errors`), 2 for a missing or invalid question file or bad settings, with a one-line error on stderr.
 
+```bash
+uv run ragbench answers --questions questions.jsonl --k 5 --judge --out answers.jsonl
+```
+
+`ragbench answers` sends every question (answerable or not) to the target's `/ask` and checks refusals and citations; with `--judge` it also scores faithfulness using the `RAGBENCH_JUDGE_*` settings (a warning is printed and scoring skipped when `RAGBENCH_JUDGE_API_KEY` is empty). It takes the same `--questions`, `--k` and `--out` options and exit codes as `retrieval`, and prints:
+
+```text
+k                     5
+questions             14
+errors                0
+citation_precision    0.917
+citation_recall       0.875
+uncited               1
+correct_refusal_rate  1.000
+false_refusal_rate    0.083
+judged                11
+faithfulness          0.864
+```
+
+Citation precision and recall are means over the answers where they are defined, `uncited` counts answers that cite nothing, and `faithfulness` is the mean over judged answers only (`judged` of them).
+
+#### Answer results
+
+`--out` writes one JSON object per question:
+
+| Field | Description |
+|-------|-------------|
+| `id`, `answerable` | From the question set |
+| `answer`, `cited` | Answer text and cited filenames, in citation order |
+| `refused`, `refusal_correct` | See `check_refusal` |
+| `citation_precision`, `citation_recall`, `uncited`, `dangling_markers` | See `check_citations` |
+| `faithfulness`, `faithfulness_reason` | Judge score in [0, 1] and reason; `null` score when not judged |
+| `judge_raw` | Judge reply text, only when it could not be parsed |
+| `seconds` | Time for the question |
+
+A question whose `/ask` call fails gets only `id`, `error` and `seconds`, and the run continues.
+
 Planned:
 
 ```bash
-uv run ragbench answers --questions questions.jsonl --judge
 uv run ragbench report results.jsonl --format html -o report.html
 ```
 
