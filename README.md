@@ -29,7 +29,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Refusal checks for unanswerable questions (library functions) | Done |
 | Answer faithfulness scoring with an LLM judge (library class) | Done |
 | `ragbench answers` run: refusals, citations and optional faithfulness per question | Done |
-| Markdown report | Planned |
+| Markdown report (`ragbench report`) | Done |
 | Self-contained HTML report | Planned |
 | `--fail-under` thresholds for CI gating | Planned |
 
@@ -104,6 +104,8 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | `check_refusal(response, question)` | `refused` from an `/ask` response and `refusal_correct` (refused if and only if the question is not answerable) |
 | `Judge(base_url, model, api_key="", timeout=60.0)` | Faithfulness judge on an OpenAI-compatible `/chat/completions` endpoint: `.score(question, response)` sends the question, the answer and the cited passage texts and returns `{"score", "reason", "raw"}`. `score` is in [0, 1], or `None` for refused answers, a missing API key, a failed request, or a reply that is not `{"score": float, "reason": str}` (the reply text is then in `raw`); it never raises |
 | `refusal_rates(outcomes)` | From `(answerable, refused)` pairs: `correct_refusal_rate` on unanswerable questions, `false_refusal_rate` on answerable ones; `None` when there are no questions of that kind |
+| `read_results(path)` | Read a results file written with `--out` into `(results, header)`; raises `ValueError` naming the bad line, or when there is no summary line |
+| `to_markdown(results, summary, target_url="", date="")` | Markdown report: run header, summary table, failures and errors |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
 | `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
@@ -137,7 +139,7 @@ recall@5      0.850
 |--------|-------------|
 | `--questions FILE` | Labeled question set (JSONL), required |
 | `--k N` | Number of results to evaluate; overrides `RAGBENCH_K` |
-| `--out FILE` | Write per-question results, one JSON object per line |
+| `--out FILE` | Write results as JSONL: a header line (`command`, `date` in UTC, `target_url`, `summary`), then one JSON object per question |
 | `--version` | Print the ragbench version |
 
 Exit code is 0 after a run (failed searches are counted under `errors`), 2 for a missing or invalid question file or bad settings, with a one-line error on stderr.
@@ -165,7 +167,7 @@ Citation precision and recall are means over the answers where they are defined,
 
 #### Answer results
 
-`--out` writes one JSON object per question:
+After the header line, `--out` writes one JSON object per question:
 
 | Field | Description |
 |-------|-------------|
@@ -178,6 +180,23 @@ Citation precision and recall are means over the answers where they are defined,
 | `seconds` | Time for the question |
 
 A question whose `/ask` call fails gets only `id`, `error` and `seconds`, and the run continues.
+
+#### Reports
+
+```bash
+uv run ragbench report answers.jsonl -o report.md
+```
+
+`ragbench report RESULTS [-o FILE]` turns a results file from `retrieval` or `answers` into Markdown (stdout without `-o`): a header with run date, target URL, k and question count, a summary table of the run's metrics, a **Failures** table listing only questions with a retrieval miss, a wrong refusal, citation precision below 1 or faithfulness below 0.5, and an **Errors** table when any question failed. Pipes and newlines in answers are escaped so tables stay intact. Exit code 2 for a missing or invalid results file.
+
+```markdown
+## Failures
+
+| ID | Problems | Detail |
+|----|----------|--------|
+| wrong-cite | citation precision 0.50 | Use a \| b split<br>then feed it [1][2].<br>cited: sourdough.md, solar.md |
+| over-refused | refused an answerable question | I don't know.<br>cited: none |
+```
 
 Planned:
 
