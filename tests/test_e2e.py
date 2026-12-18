@@ -1,4 +1,4 @@
-"""End to end: the real CLI against a fake citerag served by httpx.MockTransport."""
+"""End to end: the real CLI against a fake citerag and judge served by httpx.MockTransport."""
 
 import json
 import os
@@ -11,6 +11,7 @@ import pytest
 
 from ragbench import cli
 from ragbench.client import CiteragClient
+from ragbench.judge import Judge
 
 QUESTIONS = Path(__file__).parent / "data" / "e2e_questions.jsonl"
 
@@ -62,15 +63,28 @@ def fake_citerag(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+def fake_judge(request: httpx.Request) -> httpx.Response:
+    assert request.headers["Authorization"] == "Bearer judge-key"
+    prompt = json.loads(request.content)["messages"][0]["content"]
+    verdict = (
+        {"score": 0.25, "reason": "Washing panels is not in the passages."}
+        if "wash the panels" in prompt
+        else {"score": 1.0, "reason": "Supported."}
+    )
+    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(verdict)}}]})
+
+
 @pytest.fixture
 def fake_target(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for name in [n for n in os.environ if n.startswith("RAGBENCH_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("RAGBENCH_API_KEY", "rag-key")
+    monkeypatch.setenv("RAGBENCH_JUDGE_API_KEY", "judge-key")
     monkeypatch.setenv("RAGBENCH_K", "2")
     client = partial(CiteragClient, transport=httpx.MockTransport(fake_citerag))
     monkeypatch.setattr(cli, "CiteragClient", client)
+    monkeypatch.setattr(cli, "Judge", partial(Judge, transport=httpx.MockTransport(fake_judge)))
     return tmp_path
 
 
@@ -100,7 +114,7 @@ def test_retrieval_and_answers_end_to_end(fake_target, capsys):
         {"id": "solar", "retrieved": ["faq.md", "bike-care.pdf"], "hit": False, "recall": 0.0},
     ]
 
-    argv = ["answers", "--questions", str(QUESTIONS), "--out", "answers.jsonl"]
+    argv = ["answers", "--questions", str(QUESTIONS), "--judge", "--out", "answers.jsonl"]
     assert cli.main(argv) == 0
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -113,11 +127,11 @@ def test_retrieval_and_answers_end_to_end(fake_target, capsys):
         "uncited               0",
         "correct_refusal_rate  1.000",
         "false_refusal_rate    0.000",
-        "judged                0",
-        "faithfulness          n/a",
+        "judged                3",
+        "faithfulness          0.750",
     ]
 
-    def answered(qid, answer, cited, precision, recall, score=None, reason=None):
+    def answered(qid, answer, cited, precision, recall, score, reason):
         return {
             "id": qid,
             "answerable": True,
@@ -134,15 +148,17 @@ def test_retrieval_and_answers_end_to_end(fake_target, capsys):
         }
 
     assert read_jsonl(fake_target / "answers.jsonl") == [
-        answered("brakes", "Below 1.5 mm [1].", ["bike-care.pdf"], 1.0, 1.0),
+        answered("brakes", "Below 1.5 mm [1].", ["bike-care.pdf"], 1.0, 1.0, 1.0, "Supported."),
         answered(
             "weekly",
             "Feed the starter [1] and wash the panels [2].",
             ["sourdough.md", "solar.md"],
             0.5,
             0.5,
+            0.25,
+            "Washing panels is not in the passages.",
         ),
-        answered("solar", "About 25 years [1].", ["solar.md"], 1.0, 1.0),
+        answered("solar", "About 25 years [1].", ["solar.md"], 1.0, 1.0, 1.0, "Supported."),
         {
             "id": "mars",
             "answerable": False,
@@ -155,7 +171,7 @@ def test_retrieval_and_answers_end_to_end(fake_target, capsys):
             "uncited": False,
             "dangling_markers": [],
             "faithfulness": None,
-            "faithfulness_reason": None,
+            "faithfulness_reason": "skipped: refused answer",
         },
     ]
 
