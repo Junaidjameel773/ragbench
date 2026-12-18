@@ -1,0 +1,4 @@
+{"id": "brakes", "question": "When should disc brake pads be replaced?", "expected_sources": ["bike-care.pdf"], "answerable": true}
+{"id": "weekly", "question": "What should I do weekly for my starter and my bike?", "expected_sources": ["sourdough.md", "bike-care.pdf"], "answerable": true}
+{"id": "solar", "question": "How long do solar panels last?", "expected_sources": ["solar.md"], "answerable": true}
+{"id": "mars", "question": "What is the capital of Mars?", "expected_sources": [], "answerable": false}
