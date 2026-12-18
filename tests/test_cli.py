@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime
 
 import pytest
 
@@ -75,7 +76,22 @@ def test_k_flag_overrides_setting_and_out_writes_jsonl(workdir, monkeypatch, cap
     assert cli.main(argv) == 0
 
     assert FakeClient.instances[0].calls == [("brakes?", 3), ("chain?", 3)]
-    rows = [json.loads(line) for line in (workdir / "results.jsonl").read_text().splitlines()]
+    header, *rows = [
+        json.loads(line) for line in (workdir / "results.jsonl").read_text().splitlines()
+    ]
+    assert datetime.fromisoformat(header.pop("date")).tzinfo is not None
+    assert header == {
+        "command": "retrieval",
+        "target_url": "http://localhost:8000",
+        "summary": {
+            "k": 3,
+            "questions": 3,
+            "skipped": 1,
+            "errors": 0,
+            "hit_rate@3": 1.0,
+            "recall@3": 1.0,
+        },
+    }
     assert [(r["id"], r["hit"], r["recall"]) for r in rows] == [
         ("q1", True, 1.0),
         ("q3", True, 1.0),
@@ -119,7 +135,10 @@ def test_answers_prints_summary_and_writes_jsonl(workdir, capsys):
         "judged                0",
         "faithfulness          n/a",
     ]
-    rows = [json.loads(line) for line in (workdir / "results.jsonl").read_text().splitlines()]
+    header, *rows = [
+        json.loads(line) for line in (workdir / "results.jsonl").read_text().splitlines()
+    ]
+    assert (header["command"], header["summary"]["questions"]) == ("answers", 3)
     assert [(r["id"], r["cited"], r["refused"], r["faithfulness"]) for r in rows] == [
         ("q1", ["faq.md"], False, None),
         ("q2", [], True, None),

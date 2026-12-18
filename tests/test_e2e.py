@@ -89,7 +89,10 @@ def fake_target(tmp_path, monkeypatch):
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    """Per-question rows, after checking the summary header line."""
+    header, *rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert header["target_url"] == "http://localhost:8000"
+    assert header["summary"]["questions"] == 4
     for row in rows:
         assert row.pop("seconds") >= 0
     return rows
