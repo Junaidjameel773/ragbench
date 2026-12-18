@@ -27,7 +27,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Sample labeled question set for citerag ([`examples/citerag`](examples/citerag)) | Done |
 | Citation checks: precision/recall against expected sources, uncited answers (library function) | Done |
 | Refusal checks for unanswerable questions (library functions) | Done |
-| Answer faithfulness scoring with an LLM judge | Planned |
+| Answer faithfulness scoring with an LLM judge (library class) | Done |
 | Markdown report | Planned |
 | Self-contained HTML report | Planned |
 | `--fail-under` thresholds for CI gating | Planned |
@@ -100,6 +100,7 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | `run_retrieval(questions, search, k)` | Run each answerable question through `search(query, k)`; returns per-question `results` (`id`, `retrieved`, `hit`, `recall`, `seconds`, or `error`) and a `summary` (`hit_rate@k`, `recall@k`, `questions`, `skipped`, `errors`) |
 | `check_citations(response, question)` | Score an `/ask` response: `citation_precision` (share of distinct cited files that are expected), `citation_recall` (share of expected sources cited), `uncited` (not refused, cites nothing), `dangling_markers` (`[n]` markers with no citation `n`). Precision and recall are `None` for refused answers or when undefined (no citations, no expected sources) |
 | `check_refusal(response, question)` | `refused` from an `/ask` response and `refusal_correct` (refused if and only if the question is not answerable) |
+| `Judge(base_url, model, api_key="", timeout=60.0)` | Faithfulness judge on an OpenAI-compatible `/chat/completions` endpoint: `.score(question, response)` sends the question, the answer and the cited passage texts and returns `{"score", "reason", "raw"}`. `score` is in [0, 1], or `None` for refused answers, a missing API key, a failed request, or a reply that is not `{"score": float, "reason": str}` (the reply text is then in `raw`); it never raises |
 | `refusal_rates(outcomes)` | From `(answerable, refused)` pairs: `correct_refusal_rate` on unanswerable questions, `false_refusal_rate` on answerable ones; `None` when there are no questions of that kind |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
