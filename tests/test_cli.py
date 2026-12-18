@@ -26,6 +26,13 @@ class FakeClient:
         self.calls.append((query, k))
         return INDEX[query][:k]
 
+    def ask(self, question, k):
+        self.calls.append((question, k))
+        if question == "mars?":
+            return {"answer": "I don't know.", "refused": True, "citations": []}
+        cited = INDEX[question][-1]
+        return {"answer": "Yes [1].", "refused": False, "citations": [{"n": 1, "filename": cited}]}
+
     def close(self):
         self.closed = True
 
@@ -74,6 +81,72 @@ def test_k_flag_overrides_setting_and_out_writes_jsonl(workdir, monkeypatch, cap
         ("q3", True, 1.0),
     ]
     assert "recall@3      1.000" in capsys.readouterr().out
+
+
+class FakeJudge:
+    instances = []
+
+    def __init__(self, base_url, model, api_key=""):
+        self.args = (base_url, model, api_key)
+        self.closed = False
+        FakeJudge.instances.append(self)
+
+    def score(self, question, response):
+        if response["refused"]:
+            return {"score": None, "reason": "skipped: refused answer", "raw": None}
+        return {"score": 0.5, "reason": "half", "raw": None}
+
+    def close(self):
+        self.closed = True
+
+
+def test_answers_prints_summary_and_writes_jsonl(workdir, capsys):
+    argv = ["answers", "--questions", "q.jsonl", "--k", "4", "--out", "results.jsonl"]
+    assert cli.main(argv) == 0
+
+    (client,) = FakeClient.instances
+    assert client.calls == [("brakes?", 4), ("mars?", 4), ("chain?", 4)]
+    assert client.closed
+    assert capsys.readouterr().out.splitlines() == [
+        "k                     4",
+        "questions             3",
+        "errors                0",
+        "citation_precision    0.500",
+        "citation_recall       0.500",
+        "uncited               0",
+        "correct_refusal_rate  1.000",
+        "false_refusal_rate    0.000",
+        "judged                0",
+        "faithfulness          n/a",
+    ]
+    rows = [json.loads(line) for line in (workdir / "results.jsonl").read_text().splitlines()]
+    assert [(r["id"], r["cited"], r["refused"], r["faithfulness"]) for r in rows] == [
+        ("q1", ["faq.md"], False, None),
+        ("q2", [], True, None),
+        ("q3", ["chain.md"], False, None),
+    ]
+
+
+def test_answers_judge_flag_uses_judge_settings(workdir, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Judge", FakeJudge)
+    FakeJudge.instances = []
+    monkeypatch.setenv("RAGBENCH_JUDGE_API_KEY", "sk-judge")
+    monkeypatch.setenv("RAGBENCH_JUDGE_MODEL", "grader")
+    assert cli.main(["answers", "--questions", "q.jsonl", "--judge"]) == 0
+
+    (judge,) = FakeJudge.instances
+    assert judge.args == ("https://api.openai.com/v1", "grader", "sk-judge")
+    assert judge.closed
+    captured = capsys.readouterr()
+    assert "judged                2" in captured.out
+    assert "faithfulness          0.500" in captured.out
+    assert captured.err == ""
+
+
+def test_answers_judge_without_key_warns(workdir, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Judge", FakeJudge)
+    assert cli.main(["answers", "--questions", "q.jsonl", "--judge"]) == 0
+    assert "RAGBENCH_JUDGE_API_KEY is not set" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
