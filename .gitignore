@@ -23,6 +23,7 @@ htmlcov/
 
 # Data and run output
 data/
+!tests/data/
 reports/
 *.jsonl.out
 
