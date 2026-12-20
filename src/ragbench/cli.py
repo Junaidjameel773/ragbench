@@ -1,7 +1,7 @@
 """Command-line interface.
 
-ragbench retrieval --questions FILE [--k N] [--out FILE]
-ragbench answers --questions FILE [--k N] [--judge] [--out FILE]
+ragbench retrieval --questions FILE [--k N] [--out FILE] [--fail-under METRIC=MIN ...]
+ragbench answers --questions FILE [--k N] [--judge] [--out FILE] [--fail-under METRIC=MIN ...]
 ragbench report RESULTS [--format markdown|html] [-o FILE]
 """
 
@@ -30,16 +30,51 @@ def positive_int(value: str) -> int:
     return n
 
 
+# Metrics where higher is better; retrieval names match the `name@k` summary keys.
+FAIL_UNDER_METRICS = {
+    "retrieval": ("hit_rate", "recall"),
+    "answers": ("citation_precision", "citation_recall", "correct_refusal_rate", "faithfulness"),
+}
+
+
+def threshold(value: str) -> tuple[str, float]:
+    name, _, minimum = value.partition("=")
+    try:
+        return name.strip(), float(minimum)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected METRIC=MIN, got {value!r}") from None
+
+
+def below_thresholds(summary: dict, thresholds: list[tuple[str, float]], k: int) -> list[str]:
+    """One line per metric below its threshold; a metric with no value (n/a) counts as below."""
+    failing = []
+    for name, minimum in thresholds:
+        value = summary.get(f"{name}@{k}", summary.get(name))
+        if value is None or value < minimum:
+            shown = "n/a" if value is None else f"{value:.3f}"
+            failing.append(f"{name} {shown} is below {minimum:g}")
+    return failing
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ragbench", description="Evaluate a RAG service.")
     parser.add_argument("--version", action="version", version=f"ragbench {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     retrieval = commands.add_parser("retrieval", help="score retrieval hit rate and recall@k")
     answers = commands.add_parser("answers", help="check answers: refusals, citations, judge")
-    for command in (retrieval, answers):
+    for name, command in (("retrieval", retrieval), ("answers", answers)):
         command.add_argument("--questions", required=True, help="labeled question set (JSONL)")
         command.add_argument("--k", type=positive_int, help="results to evaluate (RAGBENCH_K)")
         command.add_argument("--out", help="write per-question results as JSONL")
+        command.add_argument(
+            "--fail-under",
+            action="append",
+            default=[],
+            type=threshold,
+            metavar="METRIC=MIN",
+            help="exit 1 when METRIC is below MIN (repeatable): "
+            + ", ".join(FAIL_UNDER_METRICS[name]),
+        )
     answers.add_argument("--judge", action="store_true", help="score faithfulness with the judge")
     report = commands.add_parser("report", help="Markdown or HTML report from a results file")
     report.add_argument("results", help="results JSONL written with --out")
@@ -52,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "report":
         return write_report(args.results, args.output, args.format)
+    known = FAIL_UNDER_METRICS[args.command]
+    for name, _ in args.fail_under:
+        if name not in known:
+            return fail(f"--fail-under: unknown metric {name!r}; choose from {', '.join(known)}")
     try:
         settings = load_settings()
     except ValueError as e:
@@ -92,7 +131,10 @@ def main(argv: list[str] | None = None) -> int:
             for row in [header, *out["results"]]:
                 f.write(json.dumps(row) + "\n")
     print_summary(out["summary"])
-    return 0
+    failing = below_thresholds(out["summary"], args.fail_under, k)
+    for line in failing:
+        print(f"ragbench: fail-under: {line}", file=sys.stderr)
+    return 1 if failing else 0
 
 
 def write_report(path: str, output: str | None, format: str = "markdown") -> int:

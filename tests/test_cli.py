@@ -200,6 +200,50 @@ def test_bad_k_flag_is_a_usage_error(workdir, capsys):
     assert "must be an integer >= 1" in capsys.readouterr().err
 
 
+def test_fail_under_passes(workdir, capsys):
+    argv = ["retrieval", "--questions", "q.jsonl", "--k", "2", "--fail-under", "hit_rate=0.5"]
+    assert cli.main([*argv, "--fail-under", "recall=0.5"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_fail_under_fails_listing_each_metric(workdir, capsys):
+    argv = ["answers", "--questions", "q.jsonl", "--out", "r.jsonl"]
+    argv += ["--fail-under", "citation_precision=0.8", "--fail-under", "faithfulness=0.7"]
+    argv += ["--fail-under", "correct_refusal_rate=1"]
+    assert cli.main(argv) == 1
+    captured = capsys.readouterr()
+    assert "citation_precision    0.500" in captured.out
+    assert captured.err.splitlines() == [
+        "ragbench: fail-under: citation_precision 0.500 is below 0.8",
+        "ragbench: fail-under: faithfulness n/a is below 0.7",
+    ]
+    assert (workdir / "r.jsonl").exists()
+
+
+def test_fail_under_uses_k_suffixed_retrieval_metrics(workdir, capsys):
+    argv = ["retrieval", "--questions", "q.jsonl", "--k", "2", "--fail-under", "recall=0.9"]
+    assert cli.main(argv) == 1
+    assert capsys.readouterr().err == "ragbench: fail-under: recall 0.500 is below 0.9\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "metric"), [("retrieval", "faithfulness"), ("answers", "hit_rate")]
+)
+def test_fail_under_unknown_metric_exits_2(workdir, capsys, command, metric):
+    assert cli.main([command, "--questions", "q.jsonl", "--fail-under", f"{metric}=0.5"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith(f"ragbench: error: --fail-under: unknown metric '{metric}'; choose from")
+    assert FakeClient.instances == []
+
+
+@pytest.mark.parametrize("value", ["hit_rate", "hit_rate=high", "=0.5x"])
+def test_fail_under_malformed_is_a_usage_error(workdir, capsys, value):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["retrieval", "--questions", "q.jsonl", "--fail-under", value])
+    assert exc.value.code == 2
+    assert "expected METRIC=MIN" in capsys.readouterr().err
+
+
 def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])

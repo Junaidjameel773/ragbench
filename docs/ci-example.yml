@@ -1,0 +1,74 @@
+# Example GitHub Actions job: start citerag, load its sample documents and fail the
+# build when retrieval or answer quality drops below the thresholds.
+#
+# Copy to .github/workflows/rag-quality.yml in your repo and add an OPENAI_API_KEY
+# repository secret (used by citerag for embeddings and answers, and by the judge).
+name: RAG quality
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ragbench:
+    runs-on: ubuntu-latest
+    env:
+      RAGBENCH_TARGET_URL: http://localhost:8000
+      RAGBENCH_COLLECTION: eval
+      RAGBENCH_JUDGE_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - name: Start citerag
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          docker run -d --name citerag -p 8000:8000 -e OPENAI_API_KEY \
+            ghcr.io/junaidjameel773/citerag:latest
+          for i in $(seq 60); do
+            curl -sf http://localhost:8000/health && break
+            sleep 2
+          done
+          curl -sf http://localhost:8000/health
+
+      - name: Load the sample documents
+        run: |
+          git clone --depth 1 https://github.com/Junaidjameel773/citerag.git
+          for f in citerag/samples/bike-care.pdf citerag/eval/docs/solar.md citerag/eval/docs/sourdough.md; do
+            curl -sf -F "file=@$f" "http://localhost:8000/documents?collection=eval"
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Junaidjameel773/ragbench
+          path: ragbench
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Retrieval
+        working-directory: ragbench
+        run: |
+          uv run ragbench retrieval --questions examples/citerag/questions.jsonl --k 5 \
+            --out retrieval.jsonl --fail-under hit_rate=0.8 --fail-under recall=0.7
+
+      - name: Answers
+        if: ${{ !cancelled() }}
+        working-directory: ragbench
+        run: |
+          uv run ragbench answers --questions examples/citerag/questions.jsonl --k 5 --judge \
+            --out answers.jsonl --fail-under citation_precision=0.8 \
+            --fail-under correct_refusal_rate=1 --fail-under faithfulness=0.7
+
+      - name: Reports
+        if: ${{ !cancelled() }}
+        working-directory: ragbench
+        run: |
+          for r in retrieval answers; do
+            if [ -f $r.jsonl ]; then
+              uv run ragbench report $r.jsonl --format html -o $r.html
+              uv run ragbench report $r.jsonl >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ragbench-reports
+          path: ragbench/*.html
