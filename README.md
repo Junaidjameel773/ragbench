@@ -31,7 +31,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | `ragbench answers` run: refusals, citations and optional faithfulness per question | Done |
 | Markdown report (`ragbench report`) | Done |
 | Self-contained HTML report (`ragbench report --format html`) | Done |
-| `--fail-under` thresholds for CI gating | Planned |
+| `--fail-under` thresholds for CI gating ([example workflow](docs/ci-example.yml)) | Done |
 
 ## Architecture
 
@@ -141,15 +141,24 @@ recall@5      0.850
 | `--questions FILE` | Labeled question set (JSONL), required |
 | `--k N` | Number of results to evaluate; overrides `RAGBENCH_K` |
 | `--out FILE` | Write results as JSONL: a header line (`command`, `date` in UTC, `target_url`, `summary`), then one JSON object per question |
+| `--fail-under METRIC=MIN` | Exit 1 when a summary metric is below `MIN`; repeatable. `retrieval`: `hit_rate`, `recall` (the `@k` metrics); `answers`: `citation_precision`, `citation_recall`, `correct_refusal_rate`, `faithfulness`. A metric with no value (`n/a`, e.g. `faithfulness` without `--judge`) counts as below |
 | `--version` | Print the ragbench version |
 
-Exit code is 0 after a run (failed searches are counted under `errors`), 2 for a missing or invalid question file or bad settings, with a one-line error on stderr.
+Exit code is 0 after a run (failed searches are counted under `errors`), 1 when a `--fail-under` threshold is missed (the summary and `--out` file are still written, and stderr lists each failing metric, e.g. `ragbench: fail-under: hit_rate 0.750 is below 0.8`), 2 for a missing or invalid question file, bad settings or an unknown `--fail-under` metric, with a one-line error on stderr.
+
+#### CI gating
+
+```bash
+uv run ragbench retrieval --questions questions.jsonl --fail-under hit_rate=0.8 --fail-under recall=0.7
+```
+
+[`docs/ci-example.yml`](docs/ci-example.yml) is a GitHub Actions job that starts citerag, loads its sample documents, runs both evals with thresholds and uploads the HTML reports.
 
 ```bash
 uv run ragbench answers --questions questions.jsonl --k 5 --judge --out answers.jsonl
 ```
 
-`ragbench answers` sends every question (answerable or not) to the target's `/ask` and checks refusals and citations; with `--judge` it also scores faithfulness using the `RAGBENCH_JUDGE_*` settings (a warning is printed and scoring skipped when `RAGBENCH_JUDGE_API_KEY` is empty). It takes the same `--questions`, `--k` and `--out` options and exit codes as `retrieval`, and prints:
+`ragbench answers` sends every question (answerable or not) to the target's `/ask` and checks refusals and citations; with `--judge` it also scores faithfulness using the `RAGBENCH_JUDGE_*` settings (a warning is printed and scoring skipped when `RAGBENCH_JUDGE_API_KEY` is empty). It takes the same `--questions`, `--k`, `--out` and `--fail-under` options and exit codes as `retrieval`, and prints:
 
 ```text
 k                     5
