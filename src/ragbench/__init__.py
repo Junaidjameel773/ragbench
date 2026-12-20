@@ -31,4 +31,4 @@ __all__ = [
     "to_html",
     "to_markdown",
 ]
-__version__ = "0.1.0"
+__version__ = "0.3.0"

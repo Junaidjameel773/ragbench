@@ -64,6 +64,20 @@ uv run pytest
 cp .env.example .env   # point RAGBENCH_TARGET_URL at your RAG service
 ```
 
+### Walkthrough: evaluate a local citerag
+
+With [citerag](https://github.com/Junaidjameel773/citerag) running on `localhost:8000` (see its README) and both repos checked out side by side, from the `ragbench` directory:
+
+```bash
+for f in ../citerag/samples/bike-care.pdf ../citerag/eval/docs/solar.md ../citerag/eval/docs/sourdough.md; do
+  curl -F "file=@$f" "http://localhost:8000/documents?collection=eval"; done
+uv run ragbench retrieval --questions examples/citerag/questions.jsonl --out retrieval.jsonl
+uv run ragbench answers --questions examples/citerag/questions.jsonl --judge --out answers.jsonl
+uv run ragbench report answers.jsonl --format html -o answers.html
+```
+
+The defaults already target `http://localhost:8000` and the `eval` collection; `--judge` needs `RAGBENCH_JUDGE_API_KEY` (without it, faithfulness is skipped with a warning). Open `answers.html` to see which questions failed and why.
+
 ## Configuration
 
 Settings are read from environment variables, falling back to a `.env` file in the working directory (simple `KEY=VALUE` lines; the real environment wins, empty values mean unset). `load_settings()` returns them as a frozen `Settings` dataclass; `RAGBENCH_K` must be an integer >= 1 and a trailing slash on `RAGBENCH_TARGET_URL` is dropped.
@@ -146,13 +160,18 @@ recall@5      0.850
 
 Exit code is 0 after a run (failed searches are counted under `errors`), 1 when a `--fail-under` threshold is missed (the summary and `--out` file are still written, and stderr lists each failing metric, e.g. `ragbench: fail-under: hit_rate 0.750 is below 0.8`), 2 for a missing or invalid question file, bad settings or an unknown `--fail-under` metric, with a one-line error on stderr.
 
-#### CI gating
+#### Retrieval results
 
-```bash
-uv run ragbench retrieval --questions questions.jsonl --fail-under hit_rate=0.8 --fail-under recall=0.7
-```
+After the header line, `--out` writes one JSON object per answerable question:
 
-[`docs/ci-example.yml`](docs/ci-example.yml) is a GitHub Actions job that starts citerag, loads its sample documents, runs both evals with thresholds and uploads the HTML reports.
+| Field | Description |
+|-------|-------------|
+| `id` | From the question set |
+| `retrieved` | Source filenames returned by `/search`, in rank order |
+| `hit`, `recall` | See `hit_at_k` and `recall_at_k` |
+| `seconds` | Time for the question |
+
+A question whose `/search` call fails gets only `id`, `error` and `seconds`, and the run continues.
 
 ```bash
 uv run ragbench answers --questions questions.jsonl --k 5 --judge --out answers.jsonl
@@ -199,13 +218,43 @@ uv run ragbench report answers.jsonl -o report.md
 
 `ragbench report RESULTS [--format markdown|html] [-o FILE]` turns a results file from `retrieval` or `answers` into Markdown (stdout without `-o`): a header with run date, target URL, k and question count, a summary table of the run's metrics, a **Failures** table listing only questions with a retrieval miss, a wrong refusal, citation precision below 1 or faithfulness below 0.5, and an **Errors** table when any question failed. Pipes and newlines in answers are escaped so tables stay intact. Exit code 2 for a missing or invalid results file.
 
+Example output for an `answers` run (from [`tests/data/report.md`](tests/data/report.md)):
+
 ```markdown
+# ragbench report
+
+- Run: 2026-12-18T09:30:00+00:00
+- Target: http://localhost:8000
+- k: 5
+- Questions: 6
+
+## Summary
+
+| Metric | Value |
+|--------|-------|
+| errors | 1 |
+| citation_precision | 0.750 |
+| citation_recall | 0.875 |
+| uncited | 1 |
+| correct_refusal_rate | 0.500 |
+| false_refusal_rate | 0.333 |
+| judged | 3 |
+| faithfulness | 0.650 |
+
 ## Failures
 
 | ID | Problems | Detail |
 |----|----------|--------|
 | wrong-cite | citation precision 0.50 | Use a \| b split<br>then feed it [1][2].<br>cited: sourdough.md, solar.md |
+| unfaithful | faithfulness 0.45 | Panels last 100 years [1].<br>cited: solar.md |
 | over-refused | refused an answerable question | I don't know.<br>cited: none |
+| mars | answered an unanswerable question | Mars has no capital.<br>cited: none |
+
+## Errors
+
+| ID | Error |
+|----|-------|
+| broken | CiteragError: POST /ask failed with status 502: bad \| gateway |
 ```
 
 ```bash
@@ -213,6 +262,14 @@ uv run ragbench report answers.jsonl --format html -o report.html
 ```
 
 `--format html` writes the same sections as one HTML file with inline CSS and no JavaScript, so it opens offline and can be attached to a PR or CI run. Failed and errored rows are highlighted, and all answer, error and source text is HTML-escaped. `--format markdown` is the default.
+
+#### CI gating
+
+```bash
+uv run ragbench retrieval --questions questions.jsonl --fail-under hit_rate=0.8 --fail-under recall=0.7
+```
+
+[`docs/ci-example.yml`](docs/ci-example.yml) is a GitHub Actions job that starts citerag, loads its sample documents, runs both evals with thresholds and uploads the HTML reports.
 
 ## Development
 
@@ -226,9 +283,11 @@ uv run ruff format --check . # verify formatting (CI)
 
 ## Roadmap
 
-- **v0.1 Core retrieval eval:** question set loader, settings, citerag client, retrieval runner, CLI, sample question set
-- **v0.2 Answers and citations:** citation checks, refusal checks, LLM faithfulness judge, answer runner, end-to-end test
-- **v0.3 Reports and ship:** Markdown and HTML reports, `--fail-under` thresholds, docs, release
+All three milestones have shipped; see [releases](https://github.com/Junaidjameel773/ragbench/releases).
+
+- **v0.1.0 Core retrieval eval:** question set loader, settings, citerag client, retrieval runner, CLI, sample question set
+- **v0.2.0 Answers and citations:** citation checks, refusal checks, LLM faithfulness judge, answer runner, end-to-end test
+- **v0.3.0 Reports and ship:** Markdown and HTML reports, `--fail-under` thresholds, docs, release
 
 ## License
 
