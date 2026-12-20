@@ -1,6 +1,6 @@
 [project]
 name = "ragbench"
-version = "0.1.0"
+version = "0.3.0"
 description = "Small RAG evaluation harness: retrieval hit rate and recall@k, answer faithfulness and citation checks, markdown/HTML reports."
 readme = "README.md"
 license = "MIT"

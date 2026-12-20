@@ -28,3 +28,22 @@ uv run ragbench retrieval --questions examples/citerag/questions.jsonl --k 5 --o
 ```
 
 The two unanswerable questions are skipped by the retrieval eval and counted as `skipped`.
+
+## 3. Check answers, citations and refusals
+
+```bash
+uv run ragbench answers --questions examples/citerag/questions.jsonl --k 5 --judge --out answers.jsonl
+```
+
+All 14 questions go to `/ask`; the two unanswerable ones should come back refused.
+`--judge` scores faithfulness and needs `RAGBENCH_JUDGE_API_KEY`; drop it to skip scoring.
+
+## 4. Write a report
+
+```bash
+uv run ragbench report answers.jsonl --format html -o answers.html
+```
+
+Add `--fail-under` to step 2 or 3 to make the command exit 1 when quality drops, e.g.
+`--fail-under hit_rate=0.8` or `--fail-under correct_refusal_rate=1`; see
+[`docs/ci-example.yml`](../../docs/ci-example.yml) for a full CI job.
