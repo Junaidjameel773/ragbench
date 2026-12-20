@@ -30,7 +30,7 @@ The first target is [citerag](https://github.com/Junaidjameel773/citerag) (`POST
 | Answer faithfulness scoring with an LLM judge (library class) | Done |
 | `ragbench answers` run: refusals, citations and optional faithfulness per question | Done |
 | Markdown report (`ragbench report`) | Done |
-| Self-contained HTML report | Planned |
+| Self-contained HTML report (`ragbench report --format html`) | Done |
 | `--fail-under` thresholds for CI gating | Planned |
 
 ## Architecture
@@ -106,6 +106,7 @@ One JSON object per line. `reference_answer` is optional and blank lines are ski
 | `refusal_rates(outcomes)` | From `(answerable, refused)` pairs: `correct_refusal_rate` on unanswerable questions, `false_refusal_rate` on answerable ones; `None` when there are no questions of that kind |
 | `read_results(path)` | Read a results file written with `--out` into `(results, header)`; raises `ValueError` naming the bad line, or when there is no summary line |
 | `to_markdown(results, summary, target_url="", date="")` | Markdown report: run header, summary table, failures and errors |
+| `to_html(results, summary, target_url="", date="")` | The same report as one self-contained HTML page (inline CSS, no scripts); all result text is escaped |
 | `recall_at_k(retrieved, relevant, k)` | Fraction of relevant sources in the top `k` retrieved results (repeats count once) |
 | `hit_at_k(retrieved, relevant, k)` | `True` when any relevant source is in the top `k` |
 | `hit_rate_at_k(runs, k)` | Share of `(retrieved, relevant)` pairs with a hit in the top `k` |
@@ -187,7 +188,7 @@ A question whose `/ask` call fails gets only `id`, `error` and `seconds`, and th
 uv run ragbench report answers.jsonl -o report.md
 ```
 
-`ragbench report RESULTS [-o FILE]` turns a results file from `retrieval` or `answers` into Markdown (stdout without `-o`): a header with run date, target URL, k and question count, a summary table of the run's metrics, a **Failures** table listing only questions with a retrieval miss, a wrong refusal, citation precision below 1 or faithfulness below 0.5, and an **Errors** table when any question failed. Pipes and newlines in answers are escaped so tables stay intact. Exit code 2 for a missing or invalid results file.
+`ragbench report RESULTS [--format markdown|html] [-o FILE]` turns a results file from `retrieval` or `answers` into Markdown (stdout without `-o`): a header with run date, target URL, k and question count, a summary table of the run's metrics, a **Failures** table listing only questions with a retrieval miss, a wrong refusal, citation precision below 1 or faithfulness below 0.5, and an **Errors** table when any question failed. Pipes and newlines in answers are escaped so tables stay intact. Exit code 2 for a missing or invalid results file.
 
 ```markdown
 ## Failures
@@ -198,11 +199,11 @@ uv run ragbench report answers.jsonl -o report.md
 | over-refused | refused an answerable question | I don't know.<br>cited: none |
 ```
 
-Planned:
-
 ```bash
-uv run ragbench report results.jsonl --format html -o report.html
+uv run ragbench report answers.jsonl --format html -o report.html
 ```
+
+`--format html` writes the same sections as one HTML file with inline CSS and no JavaScript, so it opens offline and can be attached to a PR or CI run. Failed and errored rows are highlighted, and all answer, error and source text is HTML-escaped. `--format markdown` is the default.
 
 ## Development
 

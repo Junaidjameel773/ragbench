@@ -1,5 +1,6 @@
 """Reports from a results file written by `ragbench retrieval|answers --out`."""
 
+import html
 import json
 from pathlib import Path
 from typing import Any
@@ -71,8 +72,7 @@ def to_markdown(
         if key not in ("k", "questions"):
             lines.append(f"| {cell(key)} | {fmt(value)} |")
 
-    failed = [(r, problems(r)) for r in results if "error" not in r]
-    failed = [(r, p) for r, p in failed if p]
+    failed, errors = split(results)
     lines += ["", "## Failures", ""]
     if failed:
         lines += ["| ID | Problems | Detail |", "|----|----------|--------|"]
@@ -81,11 +81,79 @@ def to_markdown(
     else:
         lines.append("No failures.")
 
-    errors = [r for r in results if "error" in r]
     if errors:
         lines += ["", "## Errors", "", "| ID | Error |", "|----|-------|"]
         lines += [f"| {cell(r['id'])} | {cell(r['error'])} |" for r in errors]
     return "\n".join(lines) + "\n"
+
+
+CSS = """
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2em auto; padding: 0 1em;
+  color: #222; }
+table { border-collapse: collapse; width: 100%; margin: 0.5em 0 1.5em; }
+th, td { border: 1px solid #ccc; padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+th { background: #f3f3f3; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.fail td { background: #fdecea; }
+tr.fail td:first-child { border-left: 4px solid #c62828; }
+.detail { white-space: pre-wrap; }
+"""
+
+
+def to_html(
+    results: list[dict[str, Any]], summary: dict[str, Any], target_url: str = "", date: str = ""
+) -> str:
+    """Self-contained HTML report with the same sections as `to_markdown`; no scripts."""
+    e = html.escape
+    parts = [
+        "<!DOCTYPE html>",
+        '<html lang="en">',
+        '<head><meta charset="utf-8"><title>ragbench report</title>',
+        f"<style>{CSS}</style></head>",
+        "<body>",
+        "<h1>ragbench report</h1>",
+        "<ul>",
+        f"<li>Run: {e(date or 'n/a')}</li>",
+        f"<li>Target: {e(target_url or 'n/a')}</li>",
+        f"<li>k: {e(str(summary.get('k', 'n/a')))}</li>",
+        f"<li>Questions: {e(str(summary.get('questions', 'n/a')))}</li>",
+        "</ul>",
+        "<h2>Summary</h2>",
+        "<table><tr><th>Metric</th><th>Value</th></tr>",
+    ]
+    for key, value in summary.items():
+        if key not in ("k", "questions"):
+            parts.append(f'<tr><td>{e(str(key))}</td><td class="num">{e(fmt(value))}</td></tr>')
+    parts.append("</table>")
+
+    failed, errors = split(results)
+    parts.append("<h2>Failures</h2>")
+    if failed:
+        parts.append("<table><tr><th>ID</th><th>Problems</th><th>Detail</th></tr>")
+        for r, p in failed:
+            parts.append(
+                f'<tr class="fail"><td>{e(str(r["id"]))}</td><td>{e("; ".join(p))}</td>'
+                f'<td class="detail">{e(detail(r))}</td></tr>'
+            )
+        parts.append("</table>")
+    else:
+        parts.append("<p>No failures.</p>")
+
+    if errors:
+        parts += ["<h2>Errors</h2>", "<table><tr><th>ID</th><th>Error</th></tr>"]
+        parts += [
+            f'<tr class="fail"><td>{e(str(r["id"]))}</td><td>{e(str(r["error"]))}</td></tr>'
+            for r in errors
+        ]
+        parts.append("</table>")
+    parts += ["</body>", "</html>"]
+    return "\n".join(parts) + "\n"
+
+
+def split(results: list[dict[str, Any]]) -> tuple[list, list]:
+    """(failed results with their problems, errored results)."""
+    failed = [(r, p) for r in results if "error" not in r and (p := problems(r))]
+    return failed, [r for r in results if "error" in r]
 
 
 def detail(result: dict[str, Any]) -> str:
